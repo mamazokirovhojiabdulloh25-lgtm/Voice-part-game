@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voice Party — 3D Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0b0f17;
+      --panel: rgba(17, 24, 39, 0.86);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 14px;
+    }
+
+    .hud-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pointer-on {
+      pointer-events: auto;
+    }
+
+    .pill {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      padding: 6px 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .btn {
+      border: 1px solid var(--panel-border);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.1s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(125, 211, 252, 0.35);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border-color: rgba(134, 239, 172, 0.35);
+    }
+
+    .btn-warn {
+      background: linear-gradient(135deg, #d97706, #b45309);
+      border-color: rgba(253, 230, 138, 0.35);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      border-color: rgba(254, 202, 202, 0.35);
+    }
+
+    /* Mic button with red slash */
+    .mic-btn {
+      position: relative;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      font-size: 18px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mic-btn.muted::after {
+      content: "";
+      position: absolute;
+      width: 34px;
+      height: 3px;
+      background: var(--danger);
+      transform: rotate(-42deg);
+      border-radius: 2px;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.9);
+    }
+
+    .mic-btn.active-talk {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.55);
+    }
+
+    /* Bottom controls in match/lobby */
+    .bottom-bar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 44px);
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .dpad-btn {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dpad-btn:active {
+      background: rgba(56, 189, 248, 0.28);
+    }
+
+    .sound-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      max-width: 46vw;
+      padding-bottom: 4px;
+      pointer-events: auto;
+    }
+
+    .sound-chip {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    /* Modals / Drawers */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(3, 7, 18, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .overlay.open {
+      display: flex;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #111827;
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .card h2, .card h3 {
+      margin: 0 0 10px 0;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .input, .select {
+      width: 100%;
+      background: #0b1220;
+      border: 1px solid rgba(255,255,255,0.16);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .sticker-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .sticker-item {
+      background: #0b1220;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px;
+      padding: 8px 4px;
+      text-align: center;
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .sticker-item.selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+    }
+
+    .friend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: #0b1220;
+      border: 1px solid rgba(255,255,255,0.08);
+      margin-bottom: 8px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    .online { background: var(--accent-2); }
+    .offline { background: #64748b; }
+
+    .countdown-banner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 25;
+      font-size: 64px;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      display: none;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 78px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: none;
+      white-space: nowrap;
+    }
+
+    .invite-popup {
+      position: fixed;
+      top: 64px;
+      right: 14px;
+      z-index: 35;
+      width: 280px;
+      background: #111827;
+      border: 1px solid var(--accent);
+      border-radius: 14px;
+      padding: 12px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.6);
+      display: none;
+    }
+
+    .creator-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255,255,255,0.14);
+    }
+
+    .row-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    @media (max-height: 520px) {
+      .hud { padding: 6px 10px; }
+      .btn { padding: 6px 10px; font-size: 12px; }
+      .mic-btn { width: 40px; height: 40px; font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="countdown" class="countdown-banner">5</div>
+  <div id="toast" class="toast"></div>
+
+  <!-- Real-time Invite Popup -->
+  <div id="invite-popup" class="invite-popup">
+    <div style="font-weight:700; margin-bottom:4px;">📩 Taklif keldi!</div>
+    <div id="invite-text" class="muted" style="margin-bottom:10px;">Do‘stingiz sizni yonma-yon o‘ynashga chaqirdi.</div>
+    <div style="display:flex; gap:8px;">
+      <button id="invite-yes" class="btn btn-success" style="flex:1;">Ha</button>
+      <button id="invite-no" class="btn btn-danger" style="flex:1;">Yo'q</button>
+    </div>
+  </div>
+
+  <!-- Main HUD -->
+  <div class="hud">
+    <div class="hud-row">
+      <div class="pointer-on" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button id="open-profile-btn" class="pill">
+          <span id="hud-sticker">😎</span>
+          <span id="hud-name">Profil</span>
+        </button>
+        <div class="pill">🎯 Urinish: <span id="hud-attempts">3</span></div>
+        <div class="pill">🏆 Ball: <span id="hud-score">0</span></div>
+        <div class="pill">⏱ <span id="hud-timer">00s</span></div>
+      </div>
+
+      <div class="pointer-on" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button id="open-friends-btn" class="btn">👥 Do'stlar</button>
+        <button id="open-creator-btn" class="btn btn-warn" style="display:none;">🛠 myusuf</button>
+        <button id="start-game-btn" class="btn btn-success">▶ O'yinni boshlash</button>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="dpad">
+        <div></div>
+        <button class="dpad-btn" data-move="up">▲</button>
+        <div></div>
+        <button class="dpad-btn" data-move="left">◀</button>
+        <button class="dpad-btn" data-move="down">▼</button>
+        <button class="dpad-btn" data-move="right">▶</button>
+      </div>
+
+      <div id="sound-strip" class="sound-strip"></div>
+
+      <div class="pointer-on" style="display:flex; align-items:center; gap:8px;">
+        <span id="prox-badge" class="pill" style="font-size:11px;">🎙 Yaqinlik: —</span>
+        <button id="mic-btn" class="mic-btn muted" title="Mikrofon">🎤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Modal (Mandatory Name + Sticker) -->
+  <div id="profile-modal" class="overlay open">
+    <div class="card">
+      <h2>🎮 Voice Party — Profil</h2>
+      <p class="muted">Boshlash uchun ismingiz va stikeringizni tanlang. (Eslatma: <code>myusuf</code> kiritilsa, yaratuvchi paneli ochiladi.)</p>
+
+      <label class="muted">Ismingiz</label>
+      <input id="profile-name-input" class="input" type="text" maxlength="24" placeholder="Masalan: Jasur yoki myusuf" />
+
+      <label class="muted">Stiker tanlang</label>
+      <div id="sticker-grid" class="sticker-grid"></div>
+
+      <label class="muted">O‘yin rejimi</label>
+      <select id="mode-select" class="select">
+        <option value="voice_arena">1-Rejim: Voice Party Arena (Yaqinlik &amp; Ovozlash)</option>
+        <option value="party_relay">2-Rejim: Party Relay Sprint (Raund &amp; Ball)</option>
+      </select>
+
+      <div class="row-actions">
+        <button id="save-profile-btn" class="btn btn-primary" style="flex:1;">Saqlash va davom etish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Friends Modal -->
+  <div id="friends-modal" class="overlay">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0;">👥 Do‘stlar ro‘yxati</h3>
+        <button class="btn" data-close="friends-modal">✕</button>
+      </div>
+      <p class="muted">Online do‘stlarga taklif yuboring. Qabul qilinsa, sahnada yonma-yon joylashasiz.</p>
+      <div id="friends-list"></div>
+    </div>
+  </div>
+
+  <!-- Round / Attempt End Modal -->
+  <div id="end-modal" class="overlay">
+    <div class="card">
+      <h2 id="end-title">Raund yakuni</h2>
+      <p id="end-summary" class="muted" style="font-size:14px; color:var(--text);"></p>
+      <p class="muted">Reklamalar tabiiy o‘yin jarayonida ko‘rsatiladi; urinish tugaganda ixtiyoriy mukofotli reklama orqali +1 urinish olish mumkin.</p>
+
+      <div class="row-actions">
+        <button id="reward-attempt-btn" class="btn btn-success" style="flex:1;">🎁 +1 urinish (Rewarded)</button>
+        <button id="next-round-btn" class="btn btn-primary" style="flex:1;">⏭ Keyingi raund</button>
+        <button id="back-lobby-btn" class="btn" data-close="end-modal">Lobbiga qaytish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Creator Modal ("myusuf" only) -->
+  <div id="creator-modal" class="overlay">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="margin:0;">🛠 Creator Boshqaruv Paneli (myusuf)</h3>
+        <button class="btn" data-close="creator-modal">✕</button>
+      </div>
+
+      <div class="creator-box" style="margin-top:0; padding-top:0; border-top:none;">
+        <strong>1. Ovoz banki va qisqa kesish (Audio Trim)</strong>
+        <p class="muted">O‘yinchilar ko‘radigan tayyor ovozlar ro‘yxatini boshqaring yoki yangi ovoz qo‘shing.</p>
+        <input id="new-sound-label" class="input" type="text" placeholder="Ovoz nomi (masalan: Salom!)" />
+        <div style="display:flex; gap:8px;">
+          <input id="trim-start" class="input" type="number" step="0.1" min="0" value="0" placeholder="Boshi (s)" />
+          <input id="trim-end" class="input" type="number" step="0.1" min="0.2" value="1.5" placeholder="Oxiri (s)" />
+        </div>
+        <button id="add-sound-btn" class="btn btn-primary">+ Ovoz qo‘shish</button>
+        <div id="creator-sounds-list" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="creator-box">
+        <strong>2. AdsGram Sozlamalari (Markaziy nuqta)</strong>
+        <p class="muted"><code>blockId</code> qiymatlarini kiriting. Bo‘sh bo‘lsa yoki reklama topilmasa, o‘yin xavfsiz davom etadi.</p>
+        <label class="muted">Reward Block ID (+1 urinish)</label>
+        <input id="cfg-reward-id" class="input" type="text" placeholder="Masalan: reward-12345" />
+
+        <label class="muted">Interstitial Block ID (Raund / O‘tish)</label>
+        <input id="cfg-interstitial-id" class="input" type="text" placeholder="Masalan: int-12345" />
+
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px;">
+          <input id="cfg-debug" type="checkbox" />
+          <span>Debug rejimi (test simulyatsiyasi; real daromad uchun o‘chirilgan bo‘lsin)</span>
+        </label>
+
+        <div class="row-actions">
+          <button id="save-ads-btn" class="btn btn-success" style="flex:1;">AdsGram sozlamasini saqlash</button>
+          <button id="test-reward-btn" class="btn btn-warn">Test Reward</button>
+          <button id="test-interstitial-btn" class="btn">Test Interstitial</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+        } catch (_) {}
+      }
+
+      // --- Storage & URL Overrides ---
+      const STORAGE_KEYS = {
+        profile: "vp_v1_profile",
+        ads: "vp_v1_ads_config",
+        sounds: "vp_v1_sounds"
+      };
+
+      const DEFAULT_SOUNDS = [
+        { id: "s1", label: "🔥 Zo‘r!", freq: 523.25, dur: 0.25 },
+        { id: "s2", label: "😂 Haha", freq: 659.25, dur: 0.22 },
+        { id: "s3", label: "👋 Salom", freq: 440.0, dur: 0.30 },
+        { id: "s4", label: "⚡ Tayyor", freq: 783.99, dur: 0.24 }
+      ];
+
+      function parseUrlAdsOverride() {
+        const params = new URLSearchParams(window.location.search);
+        const rId = params.get("reward_block") || params.get("rewardBlockId");
+        const iId = params.get("interstitial_block") || params.get("interstitialBlockId");
+        const dbg = params.get("ads_debug") || params.get("debug");
+        return { rId, iId, dbg };
+      }
+
+      function loadAdsConfig() {
+        let saved = {};
+        try {
+          saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.ads) || "{}") || {};
+        } catch (_) {}
+        const urlOv = parseUrlAdsOverride();
+        return {
+          rewardBlockId: (urlOv.rId !== null ? urlOv.rId : saved.rewardBlockId) || "",
+          interstitialBlockId: (urlOv.iId !== null ? urlOv.iId : saved.interstitialBlockId) || "",
+          debug: urlOv.dbg !== null ? (urlOv.dbg === "1" || urlOv.dbg === "true") : Boolean(saved.debug)
+        };
+      }
+
+      function saveAdsConfig(cfg) {
+        adsConfig = {
+          rewardBlockId: String(cfg.rewardBlockId || "").trim(),
+          interstitialBlockId: String(cfg.interstitialBlockId || "").trim(),
+          debug: Boolean(cfg.debug)
+        };
+        try {
+          localStorage.setItem(STORAGE_KEYS.ads, JSON.stringify(adsConfig));
+        } catch (_) {}
+        initAdsGramSDK();
+        showToast("AdsGram sozlamalari saqlandi");
+      }
+
+      let adsConfig = loadAdsConfig();
+      let adControllerReward = null;
+      let adControllerInterstitial = null;
+      let lastInterstitialTime = 0;
+
+      // Single-point AdsGram initialization & safe fallback
+      function initAdsGramSDK() {
+        adControllerReward = null;
+        adControllerInterstitial = null;
+
+        if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+          return;
+        }
+
+        try {
+          if (adsConfig.rewardBlockId) {
+            adControllerReward = window.Adsgram.init({
+              blockId: adsConfig.rewardBlockId,
+              debug: adsConfig.debug
+            });
+          }
+        } catch (err) {
+          console.warn("AdsGram reward init fallback:", err);
+          adControllerReward = null;
+        }
+
+        try {
+          if (adsConfig.interstitialBlockId) {
+            adControllerInterstitial = window.Adsgram.init({
+              blockId: adsConfig.interstitialBlockId,
+              debug: adsConfig.debug
+            });
+          }
+        } catch (err) {
+          console.warn("AdsGram interstitial init fallback:", err);
+          adControllerInterstitial = null;
+        }
+      }
+
+      async function showRewardedAd() {
+        if (adControllerReward && typeof adControllerReward.show === "function") {
+          try {
+            const res = await adControllerReward.show();
+            if (res && (res.done === true || res.success === true || res.status === "rewarded" || res.done === undefined)) {
+              return { completed: true, source: "adsgram" };
+            }
+            return { completed: Boolean(res && !res.error), source: "adsgram" };
+          } catch (err) {
+            console.warn("Reward ad fallback:", err);
+          }
+        }
+
+        if (adsConfig.debug) {
+          await new Promise((r) => setTimeout(r, 600));
+          return { completed: true, source: "debug-sim" };
+        }
+
+        // Safe fallback when blockId is not configured or banner not found
+        return { completed: true, source: "safe-fallback" };
+      }
+
+      async function showInterstitialAd(reason = "round_end") {
+        const now = Date.now();
+        if (now - lastInterstitialTime < 8000 && reason !== "manual_test") {
+          return { shown: false, reason: "cooldown" };
+        }
+        lastInterstitialTime = now;
+
+        if (adControllerInterstitial && typeof adControllerInterstitial.show === "function") {
+          try {
+            await adControllerInterstitial.show();
+            return { shown: true, source: "adsgram" };
+          } catch (err) {
+            console.warn("Interstitial ad fallback:", err);
+            return { shown: false, source: "fallback" };
+          }
+        }
+
+        if (adsConfig.debug) {
+          await new Promise((r) => setTimeout(r, 400));
+          return { shown: true, source: "debug-sim" };
+        }
+
+        return { shown: false, source: "no-block-fallback" };
+      }
+
+      window.addEventListener("load", initAdsGramSDK);
+      initAdsGramSDK();
+
+      // --- State ---
+      const STICKERS = ["😎", "🦊", "🦁", "🤖", "🎧", "⚡", "👑", "🐱", "🐼", "🔥", "🎯", "🌟"];
+      const FRIENDS = [
+        { id: "f1", name: "Azizbek", sticker: "🦁", online: true, x: 2.2, z: -1.2 },
+        { id: "f2", name: "Madina", sticker: "🎧", online: true, x: -2.4, z: -1.5 },
+        { id: "f3", name: "Sardor", sticker: "⚡", online: false, x: 3.0, z: 1.5 },
+        { id: "f4", name: "Nilufar", sticker: "🌟", online: false, x: -3.0, z: 1.8 }
+      ];
+
+      let profile = { name: "", sticker: "😎", mode: "voice_arena" };
+      try {
+        const p = JSON.parse(localStorage.getItem(STORAGE_KEYS.profile) || "null");
+        if (p && p.name) profile = { ...profile, ...p };
+      } catch (_) {}
+
+      let sounds = DEFAULT_SOUNDS.slice();
+      try {
+        const s = JSON.parse(localStorage.getItem(STORAGE_KEYS.sounds) || "null");
+        if (Array.isArray(s) && s.length) sounds = s;
+      } catch (_) {}
+
+      let attempts = 3;
+      let score = 0;
+      let roundSeconds = 25;
+      let roundActive = false;
+      let countdownActive = false;
+      let micMuted = true;
+      let micStream = null;
+      let audioCtx = null;
+      let joinedFriend = null;
+      let pendingInvite = null;
+      let moveState = { up: false, down: false, left: false, right: false };
+
+      function isCreator() {
+        return String(profile.name || "").trim() === "myusuf";
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.style.display = "block";
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => {
+          el.style.display = "none";
+        }, 2400);
+      }
+
+      // --- Three.js 3D Stage with Articulated Human-Proportioned Characters ---
+      const canvas = document.getElementById("game-canvas");
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0b1120);
+      scene.fog = new THREE.FogExp2(0x0b1120, 0.045);
+
+      const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 5.2, 8.2);
+      camera.lookAt(0, 1.1, 0);
+
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.15);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+      dirLight.position.set(5, 9, 6);
+      scene.add(dirLight);
+
+      // Arena floor & ring
+      const floorGeo = new THREE.CylinderGeometry(7.5, 7.5, 0.35, 36);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x162033, roughness: 0.7, metalness: 0.15 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.position.y = -0.18;
+      scene.add(floor);
+
+      const ringGeo = new THREE.RingGeometry(2.1, 2.25, 36);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.02;
+      scene.add(ring);
+
+      // Collectible orb for gameplay points
+      const orbGeo = new THREE.OctahedronGeometry(0.32, 1);
+      const orbMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.45 });
+      const orb = new THREE.Mesh(orbGeo, orbMat);
+      orb.position.set(2.5, 0.9, -1.8);
+      scene.add(orb);
+
+      function createHumanCharacter(shirtHex, skinHex = 0xf1c27d) {
+        const root = new THREE.Group();
+
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: shirtHex, roughness: 0.6 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.65 });
+        const capMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+
+        // Left & Right Legs (articulated pivots)
+        const legGeo = new THREE.CapsuleGeometry(0.11, 0.48, 4, 8);
+        const leftLegPivot = new THREE.Group();
+        leftLegPivot.position.set(-0.15, 0.68, 0);
+        const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+        leftLeg.position.y = -0.34;
+        leftLegPivot.add(leftLeg);
+        root.add(leftLegPivot);
+
+        const rightLegPivot = new THREE.Group();
+        rightLegPivot.position.set(0.15, 0.68, 0);
+        const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+        rightLeg.position.y = -0.34;
+        rightLegPivot.add(rightLeg);
+        root.add(rightLegPivot);
+
+        // Torso
+        const torsoGeo = new THREE.CapsuleGeometry(0.24, 0.52, 6, 10);
+        const torso = new THREE.Mesh(torsoGeo, shirtMat);
+        torso.position.y = 1.05;
+        root.add(torso);
+
+        // Left & Right Arms (articulated pivots)
+        const armGeo = new THREE.CapsuleGeometry(0.08, 0.42, 4, 8);
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.34, 1.32, 0);
+        const leftArm = new THREE.Mesh(armGeo, skinMat);
+        leftArm.position.y = -0.26;
+        leftArmPivot.add(leftArm);
+        root.add(leftArmPivot);
+
+        const rightArmPivot = new THREE.Group();
+        rightArmPivot.position.set(0.34, 1.32, 0);
+        const rightArm = new THREE.Mesh(armGeo, skinMat);
+        rightArm.position.y = -0.26;
+        rightArmPivot.add(rightArm);
+        root.add(rightArmPivot);
+
+        // Head + Cap / Headset detail
+        const headGeo = new THREE.SphereGeometry(0.22, 16, 16);
+        const head = new THREE.Mesh(headGeo, skinMat);
+        head.position.y = 1.66;
+        root.add(head);
+
+        const capGeo = new THREE.CylinderGeometry(0.225, 0.23, 0.11, 16);
+        const cap = new THREE.Mesh(capGeo, capMat);
+        cap.position.y = 1.8;
+        root.add(cap);
+
+        return { root, leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, head };
+      }
+
+      const playerChar = createHumanCharacter(0x0ea5e9);
+      playerChar.root.position.set(-0.85, 0, 0.5);
+      scene.add(playerChar.root);
+
+      const buddyChar = createHumanCharacter(0x22c55e);
+      buddyChar.root.position.set(0.85, 0, 0.5);
+      scene.add(buddyChar.root);
+
+      function placeCharactersSideBySide() {
+        const centerX = 0;
+        const centerZ = 0.4;
+        playerChar.root.position.set(centerX - 0.72, 0, centerZ);
+        buddyChar.root.position.set(centerX + 0.72, 0, centerZ);
+      }
+
+      // --- UI Binding ---
+      function syncHud() {
+        document.getElementById("hud-name").textContent = profile.name || "Profil";
+        document.getElementById("hud-sticker").textContent = profile.sticker || "😎";
+        document.getElementById("hud-attempts").textContent = String(attempts);
+        document.getElementById("hud-score").textContent = String(score);
+        document.getElementById("hud-timer").textContent = `${roundSeconds}s`;
+        document.getElementById("open-creator-btn").style.display = isCreator() ? "inline-flex" : "none";
+
+        const dist = playerChar.root.position.distanceTo(buddyChar.root.position);
+        const proxEl = document.getElementById("prox-badge");
+        if (dist <= 3.6) {
+          proxEl.textContent = `🎙 Yaqinlik: Yaqin (${dist.toFixed(1)}m)`;
+          proxEl.style.borderColor = "rgba(34,197,94,0.6)";
+        } else {
+          proxEl.textContent = `🎙 Yaqinlik: Uzoq (${dist.toFixed(1)}m)`;
+          proxEl.style.borderColor = "rgba(255,255,255,0.14)";
+        }
+      }
+
+      function renderStickers() {
+        const grid = document.getElementById("sticker-grid");
+        grid.innerHTML = "";
+        STICKERS.forEach((st) => {
+          const el = document.createElement("div");
+          el.className = "sticker-item" + (profile.sticker === st ? " selected" : "");
+          el.textContent = st;
+          el.onclick = () => {
+            profile.sticker = st;
+            renderStickers();
+          };
+          grid.appendChild(el);
+        });
+      }
+
+      function renderSounds() {
+        const strip = document.getElementById("sound-strip");
+        strip.innerHTML = "";
+        sounds.forEach((s) => {
+          const btn = document.createElement("button");
+          btn.className = "sound-chip";
+          btn.textContent = `${s.label} (${s.dur}s)`;
+          btn.onclick = () => playTone(s.freq, s.dur);
+          strip.appendChild(btn);
+        });
+
+        if (isCreator()) {
+          const list = document.getElementById("creator-sounds-list");
+          list.innerHTML = "";
+          sounds.forEach((s, idx) => {
+            const row = document.createElement("div");
+            row.className = "friend-row";
+            row.innerHTML = `<span>${s.label} — ${s.dur}s</span>`;
+            const del = document.createElement("button");
+            del.className = "btn btn-danger";
+            del.textContent = "O‘chirish";
+            del.onclick = () => {
+              sounds.splice(idx, 1);
+              try { localStorage.setItem(STORAGE_KEYS.sounds, JSON.stringify(sounds)); } catch (_) {}
+              renderSounds();
+            };
+            row.appendChild(del);
+            list.appendChild(row);
+          });
+        }
+      }
+
+      function playTone(freq = 440, dur = 0.25) {
+        try {
+          if (!audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) audioCtx = new AC();
+          }
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + dur);
+        } catch (_) {}
+      }
+
+      function renderFriends() {
+        const container = document.getElementById("friends-list");
+        container.innerHTML = "";
+        FRIENDS.forEach((f) => {
+          const row = document.createElement("div");
+          row.className = "friend-row";
+          const left = document.createElement("div");
+          left.innerHTML = `<span class="status-dot ${f.online ? "online" : "offline"}"></span><strong>${f.sticker} ${f.name}</strong> <span class="muted">(${f.online ? "Online" : "Offline"})</span>`;
+
+          const btn = document.createElement("button");
+          btn.className = "btn btn-primary";
+          btn.textContent = joinedFriend && joinedFriend.id === f.id ? "Yonma-yon ✓" : "Taklif";
+          btn.disabled = !f.online;
+          btn.style.opacity = f.online ? "1" : "0.5";
+          btn.onclick = () => {
+            document.getElementById("friends-modal").classList.remove("open");
+            pendingInvite = f;
+            document.getElementById("invite-text").textContent = `${f.sticker} ${f.name} bilan yonma-yon o‘ynash taklifi. Qabul qilasizmi?`;
+            document.getElementById("invite-popup").style.display = "block";
+          };
+
+          row.appendChild(left);
+          row.appendChild(btn);
+          container.appendChild(row);
+        });
+      }
+
+      // --- Proximity Microphone Toggle ---
+      const micBtn = document.getElementById("mic-btn");
+      micBtn.onclick = async () => {
+        if (micMuted) {
+          try {
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+              micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            }
+          } catch (_) {}
+          micMuted = false;
+          micBtn.classList.remove("muted");
+          micBtn.classList.add("active-talk");
+          showToast("Mikrofon yoqildi (Yaqinlik rejimi)");
+        } else {
+          if (micStream) {
+            micStream.getTracks().forEach((t) => t.stop());
+            micStream = null;
+          }
+          micMuted = true;
+          micBtn.classList.add("muted");
+          micBtn.classList.remove("active-talk");
+          showToast("Mikrofon o‘chirildi");
+        }
+      };
+
+      // --- Profile & Mode Events ---
+      document.getElementById("open-profile-btn").onclick = () => {
+        document.getElementById("profile-name-input").value = profile.name || "";
+        document.getElementById("mode-select").value = profile.mode || "voice_arena";
+        renderStickers();
+        document.getElementById("profile-modal").classList.add("open");
+      };
+
+      document.getElementById("save-profile-btn").onclick = () => {
+        const val = document.getElementById("profile-name-input").value.trim();
+        if (!val) {
+          showToast("Iltimos, ismingizni kiriting!");
+          return;
+        }
+        profile.name = val;
+        profile.mode = document.getElementById("mode-select").value;
+        try { localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(profile)); } catch (_) {}
+        document.getElementById("profile-modal").classList.remove("open");
+        syncHud();
+        renderSounds();
+        showToast(`Xush kelibsiz, ${profile.name}!`);
+      };
+
+      // --- Friends & Invite ---
+      document.getElementById("open-friends-btn").onclick = () => {
+        renderFriends();
+        document.getElementById("friends-modal").classList.add("open");
+      };
+
+      document.getElementById("invite-yes").onclick = () => {
+        document.getElementById("invite-popup").style.display = "none";
+        if (pendingInvite) {
+          joinedFriend = pendingInvite;
+          pendingInvite = null;
+          placeCharactersSideBySide();
+          syncHud();
+          showToast(`${joinedFriend.name} bilan yonma-yon joylashdingiz!`);
+        }
+      };
+
+      document.getElementById("invite-no").onclick = () => {
+        document.getElementById("invite-popup").style.display = "none";
+        pendingInvite = null;
+        showToast("Taklif rad etildi");
+      };
+
+      // --- Start Game with 5-Second Countdown & Round Loop ---
+      async function runCountdownThenStart() {
+        if (!profile.name) {
+          document.getElementById("profile-modal").classList.add("open");
+          showToast("Avval ism va stikerni tanlang");
+          return;
+        }
+        if (countdownActive || roundActive) return;
+
+        if (attempts <= 0) {
+          document.getElementById("end-title").textContent = "Urinishlar tugadi";
+          document.getElementById("end-summary").textContent = "O‘yinni davom ettirish uchun +1 urinish oling.";
+          document.getElementById("end-modal").classList.add("open");
+          return;
+        }
+
+        attempts = Math.max(0, attempts - 1);
+        syncHud();
+
+        countdownActive = true;
+        const cdEl = document.getElementById("countdown");
+        cdEl.style.display = "block";
+
+        for (let n = 5; n >= 1; n--) {
+          cdEl.textContent = String(n);
+          playTone(580 + (5 - n) * 70, 0.12);
+          await new Promise((r) => setTimeout(r, 650));
+        }
+
+        cdEl.style.display = "none";
+        countdownActive = false;
+        roundActive = true;
+        roundSeconds = profile.mode === "party_relay" ? 20 : 25;
+        syncHud();
+        showToast("Raund boshlandi! Sferalarni yig‘ing!");
+      }
+
+      document.getElementById("start-game-btn").onclick = runCountdownThenStart;
+
+      async function finishRound() {
+        roundActive = false;
+        syncHud();
+
+        await showInterstitialAd("round_end");
+
+        document.getElementById("end-title").textContent = "Raund yakuni";
+        document.getElementById("end-summary").textContent = `Joriy ball: ${score} | Qolgan urinish: ${attempts}`;
+        document.getElementById("end-modal").classList.add("open");
+      }
+
+      document.getElementById("reward-attempt-btn").onclick = async () => {
+        const btn = document.getElementById("reward-attempt-btn");
+        btn.disabled = true;
+        const res = await showRewardedAd();
+        btn.disabled = false;
+        if (res.completed) {
+          attempts += 1;
+          syncHud();
+          document.getElementById("end-summary").textContent = `Tabriklaymiz! +1 urinish qo‘shildi. Jami urinish: ${attempts}`;
+          showToast("+1 urinish berildi!");
+        }
+      };
+
+      document.getElementById("next-round-btn").onclick = async () => {
+        document.getElementById("end-modal").classList.remove("open");
+        await showInterstitialAd("next_round");
+        runCountdownThenStart();
+      };
+
+      document.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.getAttribute("data-close");
+          document.getElementById(id).classList.remove("open");
+        };
+      });
+
+      // --- Creator Panel ("myusuf") ---
+      document.getElementById("open-creator-btn").onclick = () => {
+        if (!isCreator()) return;
+        document.getElementById("cfg-reward-id").value = adsConfig.rewardBlockId || "";
+        document.getElementById("cfg-interstitial-id").value = adsConfig.interstitialBlockId || "";
+        document.getElementById("cfg-debug").checked = Boolean(adsConfig.debug);
+        renderSounds();
+        document.getElementById("creator-modal").classList.add("open");
+      };
+
+      document.getElementById("add-sound-btn").onclick = () => {
+        if (!isCreator()) return;
+        const label = document.getElementById("new-sound-label").value.trim() || "Yangi ovoz";
+        const start = Math.max(0, parseFloat(document.getElementById("trim-start").value) || 0);
+        const end = Math.max(start + 0.1, parseFloat(document.getElementById("trim-end").value) || 1);
+        const trimmedDur = Math.min(4, Number((end - start).toFixed(2)));
+        sounds.push({
+          id: "s_" + Date.now(),
+          label,
+          freq: 480 + ((sounds.length * 65) % 400),
+          dur: trimmedDur
+        });
+        try { localStorage.setItem(STORAGE_KEYS.sounds, JSON.stringify(sounds)); } catch (_) {}
+        document.getElementById("new-sound-label").value = "";
+        renderSounds();
+        showToast("Ovoz bankka qo‘shildi");
+      };
+
+      document.getElementById("save-ads-btn").onclick = () => {
+        if (!isCreator()) return;
+        saveAdsConfig({
+          rewardBlockId: document.getElementById("cfg-reward-id").value,
+          interstitialBlockId: document.getElementById("cfg-interstitial-id").value,
+          debug: document.getElementById("cfg-debug").checked
+        });
+      };
+
+      document.getElementById("test-reward-btn").onclick = async () => {
+        saveAdsConfig({
+          rewardBlockId: document.getElementById("cfg-reward-id").value,
+          interstitialBlockId: document.getElementById("cfg-interstitial-id").value,
+          debug: document.getElementById("cfg-debug").checked
+        });
+        const r = await showRewardedAd();
+        showToast(`Reward sinovi: ${r.source}`);
+      };
+
+      document.getElementById("test-interstitial-btn").onclick = async () => {
+        saveAdsConfig({
+          rewardBlockId: document.getElementById("cfg-reward-id").value,
+          interstitialBlockId: document.getElementById("cfg-interstitial-id").value,
+          debug: document.getElementById("cfg-debug").checked
+        });
+        const r = await showInterstitialAd("manual_test");
+        showToast(`Interstitial sinovi: ${r.source}`);
+      };
+
+      // --- Movement Controls ---
+      document.querySelectorAll(".dpad-btn").forEach((b) => {
+        const dir = b.getAttribute("data-move");
+        const on = (e) => { e.preventDefault(); moveState[dir] = true; };
+        const off = (e) => { e.preventDefault(); moveState[dir] = false; };
+        b.addEventListener("pointerdown", on);
+        b.addEventListener("pointerup", off);
+        b.addEventListener("pointerleave", off);
+        b.addEventListener("pointercancel", off);
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowUp" || e.key === "w") moveState.up = true;
+        if (e.key === "ArrowDown" || e.key === "s") moveState.down = true;
+        if (e.key === "ArrowLeft" || e.key === "a") moveState.left = true;
+        if (e.key === "ArrowRight" || e.key === "d") moveState.right = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        if (e.key === "ArrowUp" || e.key === "w") moveState.up = false;
+        if (e.key === "ArrowDown" || e.key === "s") moveState.down = false;
+        if (e.key === "ArrowLeft" || e.key === "a") moveState.left = false;
+        if (e.key === "ArrowRight" || e.key === "d") moveState.right = false;
+      });
+
+      // --- Timer & Animation Loop ---
+      setInterval(() => {
+        if (roundActive) {
+          roundSeconds -= 1;
+          if (roundSeconds <= 0) {
+            roundSeconds = 0;
+            finishRound();
+          } else {
+            syncHud();
+          }
+        }
+      }, 1000);
+
+      let lastTime = performance.now();
+      let walkPhase = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        let vx = 0, vz = 0;
+        if (moveState.left) vx -= 1;
+        if (moveState.right) vx += 1;
+        if (moveState.up) vz -= 1;
+        if (moveState.down) vz += 1;
+
+        const moving = vx !== 0 || vz !== 0;
+        if (moving) {
+          const len = Math.hypot(vx, vz);
+          vx /= len; vz /= len;
+          const speed = 4.2;
+          playerChar.root.position.x = Math.max(-5.8, Math.min(5.8, playerChar.root.position.x + vx * speed * dt));
+          playerChar.root.position.z = Math.max(-5.8, Math.min(5.8, playerChar.root.position.z + vz * speed * dt));
+          playerChar.root.rotation.y = Math.atan2(vx, vz);
+
+          walkPhase += dt * 11;
+          const swing = Math.sin(walkPhase) * 0.55;
+          playerChar.leftLegPivot.rotation.x = swing;
+          playerChar.rightLegPivot.rotation.x = -swing;
+          playerChar.leftArmPivot.rotation.x = -swing * 0.7;
+          playerChar.rightArmPivot.rotation.x = swing * 0.7;
+        } else {
+          playerChar.leftLegPivot.rotation.x *= 0.8;
+          playerChar.rightLegPivot.rotation.x *= 0.8;
+          playerChar.leftArmPivot.rotation.x *= 0.8;
+          playerChar.rightArmPivot.rotation.x *= 0.8;
+        }
+
+        // Buddy gently breathes or follows beside when joined
+        if (joinedFriend) {
+          const targetX = playerChar.root.position.x + 0.82;
+          const targetZ = playerChar.root.position.z;
+          buddyChar.root.position.x += (targetX - buddyChar.root.position.x) * Math.min(1, dt * 5);
+          buddyChar.root.position.z += (targetZ - buddyChar.root.position.z) * Math.min(1, dt * 5);
+        }
+
+        // Collectible orb spin & pickup
+        orb.rotation.y += dt * 2.2;
+        orb.position.y = 0.85 + Math.sin(now * 0.004) * 0.15;
+        if (roundActive && playerChar.root.position.distanceTo(orb.position) < 1.15) {
+          score += profile.mode === "party_relay" ? 20 : 10;
+          const angle = Math.random() * Math.PI * 2;
+          const rad = 1.5 + Math.random() * 3.8;
+          orb.position.set(Math.cos(angle) * rad, 0.85, Math.sin(angle) * rad);
+          playTone(880, 0.14);
+          syncHud();
+        }
+
+        syncHud();
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Init UI
+      renderStickers();
+      renderSounds();
+      syncHud();
+      if (profile.name) {
+        document.getElementById("profile-modal").classList.remove("open");
+      }
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
