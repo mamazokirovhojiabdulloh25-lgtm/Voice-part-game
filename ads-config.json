@@ -2,6 +2,6 @@
   "rewardedBlockId": "64616",
   "interstitialBlockId": "int-64620",
   "debugMode": false,
-  "cooldownSec": 30,
-  "updatedAt": "2026-12-10T16:14:28.813Z"
+  "cooldownSec": 90,
+  "updatedAt": "2026-12-10T16:19:40.009Z"
 }
